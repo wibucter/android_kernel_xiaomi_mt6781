@@ -1,0 +1,140 @@
+name: Reforging
+
+on:
+  workflow_dispatch:
+
+jobs:
+  tracker:
+      name: Create Time Tracker
+      runs-on: ubuntu-latest
+      outputs:
+        build_time: ${{ steps.time.outputs.build_time }}
+      steps:
+        - name: 🕒 Generate Build Time
+          id: time
+          run: echo "build_time=$(TZ=Asia/Jakarta date +'%d%m%Y-%H%M')" >> "$GITHUB_OUTPUT"
+  Reforging:
+    name: Reforging - ${{ matrix.build_type }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        build_type: [KSU-AOSP]
+
+    env:
+      KBUILD_BUILD_USER: Naughty-stuff
+      KBUILD_BUILD_HOST: LineageOS
+      BUILD_TYPE: ${{ matrix.build_type }}
+      REF_NAME: ${{ github.ref_name }}
+      BUILD_TIME: ${{ needs.tracker.outputs.build_time }}
+
+    steps:
+      - name: 📥 Checkout Kernel
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+
+      - name: ⏰ Prepare timezone
+        run: sudo ln -sf /usr/share/zoneinfo/Asia/Jakarta /etc/localtime
+
+      - name: 📦 Install Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bc bison cpio flex aria2 lz4 libssl-dev patchelf rsync zip unzip
+
+      - name: ⚙️ Setup Environment
+        run: |
+          set -e
+          # Nama branch bisa mengandung "/" atau karakter aneh, rapikan untuk nama file/artifact
+          SAFE_REF="$(printf '%s' "$REF_NAME" | tr -c 'A-Za-z0-9._-' '-')"
+          echo "SAFE_REF=$SAFE_REF" >> "$GITHUB_ENV"
+
+      - name: ⚙️ Setup Neutron Clang
+        run: |
+          mkdir -p "$HOME/toolchains/neutron-clang"
+          cd "$HOME/toolchains/neutron-clang"
+          curl -LO https://raw.githubusercontent.com/Neutron-Toolchains/antman/main/antman
+          chmod +x antman
+          ./antman -S
+          ./antman --patch=glibc
+
+      - name: ⚙️ Setup GCC
+        run: |
+          git clone --depth=1 --branch main https://github.com/greenforce-project/gcc-arm64 gcc64
+          git clone --depth=1 --branch main https://github.com/greenforce-project/gcc-arm gcc32
+
+      - name: 🔐 Setup KernelSU + NoMount
+        if: matrix.build_type == 'KSU-AOSP' || matrix.build_type == 'KSU-OEM'
+        run: |
+          curl -LSs https://raw.githubusercontent.com/manipvlator/KernelSU/refs/heads/main/kernel/setup.sh | bash -s main
+          curl -LSs https://raw.githubusercontent.com/maxsteeel/nomount/refs/heads/dev/kernel/setup.sh | bash -
+
+
+      - name: 🧩 Generate Defconfig
+        run: make O=out ARCH=arm64 fleur_defconfig
+
+      - name: 🔨 Build Kernel
+        run: |
+          CLANG="$HOME/toolchains/neutron-clang"
+          GCC64="${GITHUB_WORKSPACE}/gcc64"
+          GCC32="${GITHUB_WORKSPACE}/gcc32"
+          export PATH="$CLANG/bin:$GCC64/bin:$GCC32/bin:$PATH"
+          export CFLAGS_EXTRA="-DBUILD_DATE=$(date +%s)"
+
+          make -j"$(nproc --all)" O=out ARCH=arm64 LLVM=1 LLVM_IAS=1 CC=clang \
+            CLANG_TRIPLE="$CLANG/aarch64-linux-gnu-" \
+            CROSS_COMPILE="$GCC64/bin/aarch64-elf-" \
+            CROSS_COMPILE_ARM32="$GCC32/bin/arm-eabi-" \
+            KBUILD_BUILD_USER="$KBUILD_BUILD_USER" \
+            KBUILD_BUILD_HOST="$KBUILD_BUILD_HOST" \
+            KBUILD_COMPILER_STRING="Neutron clang version 24.0.0"
+            
+
+
+      - name: ✅ Verify Kernel Build
+        run: |
+          set -e
+          failed=0
+          for file in out/arch/arm64/boot/Image.gz-dtb; do
+            if [[ ! -f "$file" ]]; then
+              echo "❌ Missing: $file"
+              failed=1
+            else
+              echo "✅ Found: $file"
+              ls -lh "$file"
+            fi
+          done
+          [[ "$failed" -eq 0 ]] || { echo "Kernel compilation failed."; exit 1; }
+
+      - name: 📄 Save Defconfig
+        run: cp out/.config fleur_defconfig.txt
+
+      - name: 📂 Clone AnyKernel3 & Zip
+        shell: bash
+        run: |
+          set -e
+
+          git clone \
+            --depth=1 \
+            https://github.com/wibucter/AnyKernel3.git \
+            AnyKernel3
+
+          cp out/arch/arm64/boot/Image.gz AnyKernel3/Image.gz-dtb
+
+          ZIP_NAME="reforge_${BUILD_TYPE}-${BUILD_TIME}.zip"
+          echo "ZIP_NAME=$ZIP_NAME" >> "$GITHUB_ENV"
+
+          cd AnyKernel3
+          zip -r9 "../${ZIP_NAME}" . -x ".git/*"
+
+      - name: 📤 Upload ZIP Artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: reforge_${{ matrix.build_type }}-${{ env.SAFE_REF }}-${{ env.BUILD_TIME }}
+          path: AnyKernel3/*
+
+      - name: 📤 Upload Defconfig Artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: configs-${{ matrix.build_type }}-${{ env.BUILD_TIME }}
+          path: out/fleur_defconfig.txt
