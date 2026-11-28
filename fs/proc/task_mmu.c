@@ -948,7 +948,17 @@ static int show_smaps_rollup(struct seq_file *m, void *v)
 
 	for (vma = priv->mm->mmap; vma;) {
 		smap_gather_stats(vma, &mss);
+		#ifdef CONFIG_KSU_SUSFS_SUS_MAP
+				if (vma->vm_file && SUSFS_IS_INODE_SUS_MAP(file_inode(vma->vm_file)))
+					goto susfs_bypass_smap_rollup;
+		#endif
+				smap_gather_stats(vma, &mss);
+		#ifdef CONFIG_KSU_SUSFS_SUS_MAP
+		susfs_bypass_smap_rollup:
+		#endif
 		last_vma_end = vma->vm_end;
+
+		
 
 		/*
 		 * Release mmap_sem temporarily if someone wants to
@@ -1712,8 +1722,17 @@ static ssize_t pagemap_read(struct file *file, char __user *buf,
 		ret = mmap_read_lock_killable(mm);
 		if (ret)
 			goto out_free;
-		ret = walk_page_range(start_vaddr, end, &pagemap_walk);
-		mmap_read_unlock(mm);
+		#ifdef CONFIG_KSU_SUSFS_SUS_MAP
+			vma = find_vma(mm, start_vaddr);
+			if (vma && vma->vm_start <= start_vaddr && vma->vm_file &&
+				SUSFS_IS_INODE_SUS_MAP(file_inode(vma->vm_file)))
+				goto susfs_bypass_pagemap;
+		#endif
+			ret = walk_page_range(start_vaddr, end, &pagemap_walk);
+		#ifdef CONFIG_KSU_SUSFS_SUS_MAP
+		susfs_bypass_pagemap:
+		#endif
+			mmap_read_unlock(mm);
 		start_vaddr = end;
 
 		len = min(count, PM_ENTRY_BYTES * pm.pos);

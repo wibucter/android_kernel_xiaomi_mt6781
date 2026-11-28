@@ -26,6 +26,9 @@
 #include <linux/bootmem.h>
 #include <linux/task_work.h>
 #include <linux/sched/task.h>
+#ifdef CONFIG_KSU_SUSFS
+#include <linux/susfs_def.h>
+#endif
 #include <linux/fs_context.h>
 
 #ifdef CONFIG_KSU_SUSFS
@@ -34,6 +37,11 @@
 
 #include "pnode.h"
 #include "internal.h"
+#ifdef CONFIG_KSU_SUSFS_SUS_MOUNT
+extern bool susfs_is_current_ksu_domain(void);
+extern struct static_key_true susfs_is_sdcard_android_data_not_decrypted;
+#define CL_COPY_MNT_NS BIT(25)
+#endif
 
 /* Maximum number of mounts in a mount namespace */
 unsigned int sysctl_mount_max __read_mostly = 100000;
@@ -1095,7 +1103,19 @@ struct vfsmount *vfs_create_mount(struct fs_context *fc)
 		return ERR_PTR(-EINVAL);
 	sb = fc->root->d_sb;
 
-	mnt = alloc_vfsmnt(fc->source ?: "none");
+	#ifdef CONFIG_KSU_SUSFS_SUS_MOUNT
+	if (static_branch_unlikely(&susfs_is_sdcard_android_data_not_decrypted)) {
+			if (susfs_is_current_ksu_domain()) {
+				mnt = susfs_alloc_non_unshare_ksu_vfsmnt(fc->source ?: "none");
+				goto bypass_orig_flow;
+			}
+		}
+	#endif
+		mnt = alloc_vfsmnt(fc->source ?: "none");
+	#ifdef CONFIG_KSU_SUSFS_SUS_MOUNT
+	bypass_orig_flow:
+	#endif
+	
 	if (!mnt)
 		return ERR_PTR(-ENOMEM);
 
