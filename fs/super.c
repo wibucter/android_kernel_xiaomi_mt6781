@@ -37,6 +37,9 @@
 #include <linux/lockdep.h>
 #include <linux/user_namespace.h>
 #include <linux/fs_context.h>
+#ifdef CONFIG_KSU_SUSFS
+#include <linux/susfs_def.h>
+#endif
 #include "internal.h"
 
 static int thaw_super_locked(struct super_block *sb);
