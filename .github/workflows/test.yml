@@ -63,7 +63,7 @@ jobs:
           mkdir -p "$CLANG_DIR"
 
           curl -fL --retry 3 \
-            https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/android11-release/clang-r563880c.tar.gz \
+            https://github.com/SA9990/Toolchain/releases/download/clang-r563880c/clang-r563880c.tar.gz \
             -o /tmp/clang-r563880c.tar.gz
 
           tar -xzf /tmp/clang-r563880c.tar.gz -C "$CLANG_DIR"
