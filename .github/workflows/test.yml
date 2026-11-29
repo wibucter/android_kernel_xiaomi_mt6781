@@ -56,17 +56,17 @@ jobs:
           SAFE_REF="$(printf '%s' "$REF_NAME" | tr -c 'A-Za-z0-9._-' '-')"
           echo "SAFE_REF=$SAFE_REF" >> "$GITHUB_ENV"
 
-      - name: ⚙️ Setup Android Clang r383902
+      - name: ⚙️ Setup Android Clang r563880c
         run: |
           set -e
-          CLANG_DIR="$GITHUB_WORKSPACE/prebuilts/clang/host/linux-x86/clang-r383902"
+          CLANG_DIR="$GITHUB_WORKSPACE/prebuilts/clang/host/linux-x86/clang-r563880c"
           mkdir -p "$CLANG_DIR"
 
           curl -fL --retry 3 \
-            https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/android11-release/clang-r383902.tar.gz \
-            -o /tmp/clang-r383902.tar.gz
+            https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/android11-release/clang-r563880c.tar.gz \
+            -o /tmp/clang-r563880c.tar.gz
 
-          tar -xzf /tmp/clang-r383902.tar.gz -C "$CLANG_DIR"
+          tar -xzf /tmp/clang-r563880c.tar.gz -C "$CLANG_DIR"
 
           echo "$CLANG_DIR/bin" >> "$GITHUB_PATH"
           echo "CLANG_PREBUILT_BIN=$CLANG_DIR/bin" >> "$GITHUB_ENV"
