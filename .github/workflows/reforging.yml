@@ -111,6 +111,21 @@ jobs:
           make "${KMAKE[@]}" fleur_defconfig
 
 
+      - name: 🔍 Check KernelSU Integration
+        run: |
+          echo "=== KernelSU source ==="
+          readlink -f drivers/kernelsu
+          ls -la drivers/kernelsu
+      
+          echo "=== KernelSU Makefile ==="
+          cat drivers/kernelsu/Makefile
+      
+          echo "=== KernelSU symbols ==="
+          grep -R -nE 'ksu_handle_faccessat|ksu_handle_sys_read|ksu_handle_vfs_fstat|ksu_handle_stat|ksu_handle_execveat|ksu_handle_input_handle_event|ksu_is_init_rc_hook_enabled' drivers/kernelsu KernelSU 2>/dev/null || true
+      
+          echo "=== KSU config ==="
+          grep -E 'CONFIG_KSU|CONFIG_KSU_SUSFS' out/.config
+      
       - name: 🔨 Build Kernel
         shell: bash
         run: |
